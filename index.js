@@ -1,25 +1,27 @@
-const fs = require('fs');
-const readline = require('readline');
+import fs from 'fs';
+import inquirer from 'inquirer';
+import InputPrompt from '@inquirer/input';
 
-const rl = readline.createInterface({
-  input: process.stdin,
-  output: process.stdout
-});
+// Register the input prompt
+inquirer.registerPrompt('input', InputPrompt);
 
 const FILE_PATH = 'reservations.txt';
 
 
+// 🔹 Load & Save Reservations
+// ===============================
 function loadReservations() {
-  if (!fs.existsSync(FILE_PATH)) return [];
+  if (!fs.existsSync(FILE_PATH)) 
+    return [];
   const data = fs.readFileSync(FILE_PATH, 'utf8').trim();
   if (!data) return [];
-  return data.split('\n').map(line => {
+  return data.split('\n')
+     .map(line => {
     const [id, passengerName, flightNumber, date, seatNumber, status] = line.split('|');
     return { id: parseInt(id), passengerName, flightNumber, date, seatNumber, status };
   });
 }
 
-//  Save reservations
 function saveReservations() {
   const data = reservations
     .map(r => `${r.id}|${r.passengerName}|${r.flightNumber}|${r.date}|${r.seatNumber}|${r.status}`)
@@ -29,34 +31,34 @@ function saveReservations() {
 
 let reservations = loadReservations();
 
-//  Generate random flight options
+
+
+// 🔹 Generate Random Flights & Seats
+// ===============================
 function generateRandomFlights() {
   const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-  let flights = [];
-  while (flights.length < 3) {
-    const code =
-      letters[Math.floor(Math.random() * letters.length)] +
-      letters[Math.floor(Math.random() * letters.length)] +
-      Math.floor(100 + Math.random() * 900);
-    if (!flights.includes(code)) flights.push(code);
+  const flights = new Set();
+  while (flights.size < 3) {
+    const code = letters[Math.floor(Math.random() * 26)] + Math.floor(100 + Math.random() * 900);
+    flights.add(code);
   }
-  return flights;
+  return [...flights];
 }
 
-//  Generate random seat options
 function generateRandomSeats() {
   const letters = "ABCDEF";
-  let seats = [];
-  while (seats.length < 3) {
-    const row = Math.floor(1 + Math.random() * 30);
-    const letter = letters[Math.floor(Math.random() * letters.length)];
-    const seat = `${row}${letter}`;
-    if (!seats.includes(seat)) seats.push(seat);
+  const seats = new Set();
+  while (seats.size < 3) {
+    const seat = `${Math.floor(1 + Math.random() * 30)}${letters[Math.floor(Math.random() * 6)]}`;
+    seats.add(seat);
   }
-  return seats;
+  return [...seats];
 }
 
-//  Validate date (YYYY-MM-DD and not in the past)
+
+
+//  Validate Date
+// ===============================
 function isValidDate(dateStr) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
   const inputDate = new Date(dateStr);
@@ -65,138 +67,118 @@ function isValidDate(dateStr) {
   return inputDate >= today;
 }
 
-//  Main Menu
-function mainMenu() {
+
+// 🔹 Main Menu
+// ===============================
+async function mainMenu() {
   console.log(`
 =============================
    Flight Reservation Manager
 =============================
-1. Create new reservation
-2. View all reservations
-3. Update a reservation
-4. Cancel a reservation
-5. Exit
-=============================
-  `);
+`);
 
-  rl.question("Select an option (1-5): ", (option) => {
-    switch (option.trim()) {
-      case '1':
-        createReservation();
-        break;
-      case '2':
-        viewReservations();
-        break;
-      case '3':
-        updateReservation();
-        break;
-      case '4':
-        cancelReservation();
-        break;
-      case '5':
-        console.log("👋 Goodbye!");
-        rl.close();
-        break;
-      default:
-        console.log("❌ Invalid option. Please enter a number between 1 and 5.");
-        mainMenu();
-    }
+  const { option } = await inquirer.prompt({
+    type: 'list',
+    name: 'option',
+    message: 'Select an option:',
+    choices: [
+      '1. Create new reservation',
+      '2. View all reservations',
+      '3. Update a reservation',
+      '4. Cancel a reservation',
+      '5. Exit'
+    ]
   });
+
+  switch (option[0]) {
+    case '1': await createReservation(); break;
+    case '2': await viewReservations(); break;
+    case '3': await updateReservation(); break;
+    case '4': await cancelReservation(); break;
+    case '5': console.log(" Goodbye!"); process.exit(0);
+  }
 }
 
-//  1. Create Reservation
-function createReservation() {
+
+// 🔹 Create Reservation
+// ===============================
+async function createReservation() {
   const flightOptions = generateRandomFlights();
   const seatOptions = generateRandomSeats();
 
-  rl.question('Enter passenger name: ', (passengerNameInput) => {
-    const passengerName = passengerNameInput.trim();
-
-    //  Flight selection menu
-    console.log("\nSelect a Flight Number:");
-    flightOptions.forEach((f, i) => console.log(`${i + 1}. ${f}`));
-
-    rl.question("Choose flight (1-3): ", (flightChoice) => {
-      const flightIndex = parseInt(flightChoice.trim()) - 1;
-      const flightNumber = flightOptions[flightIndex];
-      if (!flightNumber) {
-        console.log("❌ Invalid flight selection!");
-        return mainMenu();
-      }
-
-      rl.question('Enter flight date (YYYY-MM-DD): ', (dateInput) => {
-        const date = dateInput.trim();
-        if (!isValidDate(date)) {
-          console.log(" Invalid or past date! Please use a valid future date in YYYY-MM-DD format.");
-          return mainMenu();
-        }
-
-        console.log("\n💺 Seat Selection:");
-        seatOptions.forEach((s, i) => console.log(`${i + 1}. ${s}`));
-        console.log("4. Enter manually");
-
-        function askSeat() {
-          rl.question("Choose seat (1-4): ", (seatChoice) => {
-            let seatNumber;
-            if (seatChoice.trim() === '4') {
-              rl.question("Enter custom seat number (e.g., 12A): ", (manualSeat) => {
-                seatNumber = manualSeat.trim();
-                checkSeat(seatNumber);
-              });
-            } else {
-              const seatIndex = parseInt(seatChoice.trim()) - 1;
-              seatNumber = seatOptions[seatIndex];
-              if (!seatNumber) {
-                console.log("❌ Invalid seat selection!");
-                return askSeat();
-              }
-              checkSeat(seatNumber);
-            }
-          });
-        }
-
-        // 🔍 Duplicate check (same flight only)
-        function checkSeat(seatNumber) {
-          const duplicateSeat = reservations.find(r =>
-            r.flightNumber === flightNumber &&
-            r.seatNumber.toLowerCase() === seatNumber.toLowerCase()
-          );
-
-          if (duplicateSeat) {
-            console.log("\n⚠️  This seat is already booked on this flight! Please choose another seat.\n");
-            return askSeat();
-          }
-
-          const id = reservations.length > 0
-            ? reservations[reservations.length - 1].id + 1
-            : 1;
-
-          const newReservation = {
-            id,
-            passengerName,
-            flightNumber,
-            date,
-            seatNumber,
-            status: "Confirmed"
-          };
-
-          reservations.push(newReservation);
-          saveReservations();
-          console.log(`\n✅ Reservation created successfully with ID: ${id}`);
-          console.log(`✈️  Flight: ${flightNumber} | Seat: ${seatNumber} | Date: ${date}`);
-          mainMenu();
-        }
-
-        askSeat();
-      });
-    });
+  const { passengerName } = await inquirer.prompt({
+    type: 'input',
+    name: 'passengerName',
+    message: 'Enter passenger name:',
+    validate: val => val.trim() !== '' || 'Name cannot be empty'
   });
+
+  const { flightChoice } = await inquirer.prompt({
+    type: 'list',
+    name: 'flightChoice',
+    message: 'Select Flight:',
+    choices: flightOptions
+  });
+
+  const { date } = await inquirer.prompt({
+    type: 'input',
+    name: 'date',
+    message: 'Enter flight date (YYYY-MM-DD):',
+    validate: val => isValidDate(val) || 'Invalid or past date! Enter a valid future date.'
+  });
+
+  const { seatChoice } = await inquirer.prompt({
+    type: 'list',
+    name: 'seatChoice',
+    message: 'Select Seat:',
+    choices: [...seatOptions, 'Enter manually']
+  });
+
+  let seatNumber = seatChoice;
+  if (seatChoice === 'Enter manually') {
+    const { manualSeat } = await inquirer.prompt({
+      type: 'input',
+      name: 'manualSeat',
+      message: 'Enter seat number (e.g., 12A):',
+      validate: val => val.trim() !== '' || 'Seat number cannot be empty'
+    });
+    seatNumber = manualSeat.trim().toUpperCase();
+  }
+
+  // ✅ Check duplicate seat in same flight
+  const duplicateSeat = reservations.find(r =>
+    r.flightNumber === flightChoice &&
+    r.seatNumber.toLowerCase() === seatNumber.toLowerCase()
+  );
+
+  if (duplicateSeat) {
+    console.log("\n⚠️  This seat is already booked on this flight! Please choose another seat.\n");
+    return await createReservation(); 
+  }
+
+  const id = reservations.length > 0 ? reservations[reservations.length - 1].id + 1 : 1;
+  const newRes = {
+    id,
+    passengerName,
+    flightNumber: flightChoice,
+    date,
+    seatNumber,
+    status: "Confirmed"
+  };
+
+  reservations.push(newRes);
+  saveReservations();
+  console.log(`\n Reservation created successfully with ID: ${id}`);
+  console.log(` Flight: ${flightChoice} | Seat: ${seatNumber} | Date: ${date}\n`);
+  await mainMenu();
 }
 
-// ✅ 2. View All Reservations
-function viewReservations() {
+
+// 🔹 View Reservations
+// ===============================
+async function viewReservations() {
   if (reservations.length === 0) {
-    console.log("No reservations found.");
+    console.log("\nNo reservations found.\n");
   } else {
     console.log("\nID  Passenger Name   Flight   Date         Seat   Status");
     console.log("----------------------------------------------------------");
@@ -204,111 +186,114 @@ function viewReservations() {
       console.log(`${r.id}   ${r.passengerName.padEnd(15)} ${r.flightNumber.padEnd(8)} ${r.date.padEnd(12)} ${r.seatNumber.padEnd(6)} ${r.status}`);
     });
   }
-  mainMenu();
+  await mainMenu();
 }
 
-// ✅ 3. Update Reservation
-function updateReservation() {
-  rl.question("Enter Reservation ID to update: ", (idInput) => {
-    const id = parseInt(idInput.trim());
-    const index = reservations.findIndex(r => r.id === id);
-    if (index === -1) {
-      console.log(`❌ Reservation with ID ${id} not found.`);
-      return mainMenu();
-    }
 
-    const r = reservations[index];
-    const flightOptions = generateRandomFlights();
-    const seatOptions = generateRandomSeats();
+// 🔹 Update Reservation
+// ===============================
+async function updateReservation() {
+  const { idStr } = await inquirer.prompt({
+    type: 'input',
+    name: 'idStr',
+    message: 'Enter Reservation ID to update:'
+  });
 
-    rl.question(`Passenger name (${r.passengerName}): `, (passengerNameInput) => {
-      const passengerName = passengerNameInput.trim() || r.passengerName;
+  const id = +idStr;
+  const index = reservations.findIndex(r => r.id === id);
+  if (index === -1) {
+    console.log(` Reservation with ID ${id} not found.`);
+    return await mainMenu();
+  }
 
-      console.log("\nSelect a Flight Number:");
-      flightOptions.forEach((f, i) => console.log(`${i + 1}. ${f}`));
+  const r = reservations[index];
+  const flightOptions = generateRandomFlights();
+  const seatOptions = generateRandomSeats();
 
-      rl.question("Choose flight (1-3): ", (flightChoice) => {
-        const flightIndex = parseInt(flightChoice.trim()) - 1;
-        const flightNumber = flightOptions[flightIndex] || r.flightNumber;
+  const { passengerName } = await inquirer.prompt({
+    type: 'input',
+    name: 'passengerName',
+    message: `Passenger name (${r.passengerName}):`
+  });
 
-        rl.question(`Date (${r.date}): `, (dateInput) => {
-          const date = dateInput.trim() || r.date;
-          if (!isValidDate(date)) {
-            console.log("❌ Invalid date! Please enter a valid future date.");
-            return mainMenu();
-          }
+  const { flightChoice } = await inquirer.prompt({
+    type: 'list',
+    name: 'flightChoice',
+    message: 'Select Flight:',
+    choices: [...flightOptions, r.flightNumber]
+  });
 
-          console.log("\n💺 Seat Selection:");
-          seatOptions.forEach((s, i) => console.log(`${i + 1}. ${s}`));
-          console.log("4. Enter manually");
+  const { date } = await inquirer.prompt({
+    type: 'input',
+    name: 'date',
+    message: `Enter flight date (YYYY-MM-DD):`,
+    validate: val => isValidDate(val) || 'Invalid date format.'
+  });
 
-          function askNewSeat() {
-            rl.question("Choose seat (1-4): ", (seatChoice) => {
-              let seatNumber;
-              if (seatChoice.trim() === '4') {
-                rl.question("Enter custom seat number (e.g., 12A): ", (manualSeat) => {
-                  seatNumber = manualSeat.trim();
-                  checkSeat(seatNumber);
-                });
-              } else {
-                const seatIndex = parseInt(seatChoice.trim()) - 1;
-                seatNumber = seatOptions[seatIndex];
-                if (!seatNumber) {
-                  console.log("❌ Invalid seat selection!");
-                  return askNewSeat();
-                }
-                checkSeat(seatNumber);
-              }
-            });
-          }
+  const { seatChoice } = await inquirer.prompt({
+    type: 'list',
+    name: 'seatChoice',
+    message: 'Select Seat:',
+    choices: [...seatOptions, 'Enter manually']
+  });
 
-          function checkSeat(seatNumber) {
-            const duplicateSeat = reservations.find(x =>
-              x.id !== r.id &&
-              x.flightNumber === flightNumber &&
-              x.seatNumber.toLowerCase() === seatNumber.toLowerCase()
-            );
-
-            if (duplicateSeat) {
-              console.log("\n⚠️  This seat is already booked on this flight! Please choose another.\n");
-              return askNewSeat();
-            }
-
-            r.passengerName = passengerName;
-            r.flightNumber = flightNumber;
-            r.date = date;
-            r.seatNumber = seatNumber;
-
-            saveReservations();
-            console.log("\n✅ Reservation updated successfully.");
-            console.log(`✈️  New Flight: ${flightNumber} | Seat: ${seatNumber}`);
-            mainMenu();
-          }
-
-          askNewSeat();
-        });
-      });
+  let seatNumber = seatChoice;
+  if (seatChoice === 'Enter manually') {
+    const { manualSeat } = await inquirer.prompt({
+      type: 'input',
+      name: 'manualSeat',
+      message: 'Enter custom seat number'
     });
-  });
+    seatNumber = manualSeat.trim().toUpperCase();
+  }
+
+  const duplicateSeat = reservations.find(x =>
+    x.id !== r.id &&
+    x.flightNumber === flightChoice &&
+    x.seatNumber.toLowerCase() === seatNumber.toLowerCase()
+  );
+
+  if (duplicateSeat) {
+    console.log("\n⚠️  This seat is already booked on this flight! Please choose another.\n");
+    return await updateReservation();
+  }
+
+  r.passengerName = passengerName || r.passengerName;
+  r.flightNumber = flightChoice;
+  r.date = date;
+  r.seatNumber = seatNumber;
+  saveReservations();
+
+  console.log("\n Reservation updated successfully!\n");
+  await mainMenu();
 }
 
-// ✅ 4. Cancel Reservation
-function cancelReservation() {
-  rl.question("Enter Reservation ID to cancel: ", (idInput) => {
-    const id = parseInt(idInput.trim());
-    const r = reservations.find(r => r.id === id);
-    if (!r) {
-      console.log(`❌ Reservation with ID ${id} not found.`);
-      return mainMenu();
-    }
 
-    r.status = "Cancelled";
-    saveReservations();
-    console.log("✅ Reservation cancelled successfully.");
-    mainMenu();
+// 🔹 Cancel Reservation
+// ===============================
+async function cancelReservation() {
+  const { idStr } = await inquirer.prompt({
+    type: 'input',
+    name: 'idStr',
+    message: 'Enter Reservation ID to cancel:'
   });
+
+  const id = +idStr;
+  const r = reservations.find(r => r.id === id);
+  if (!r) {
+    console.log(` Reservation with ID ${id} not found.`);
+    return await mainMenu();
+  }
+
+  r.status = "Cancelled";
+  saveReservations();
+  console.log("✅ Reservation cancelled successfully.\n");
+  await mainMenu();
 }
 
-// ✅ Start App
+
+
 console.log("🎫 Welcome to Flight Reservation Manager!");
 mainMenu();
+
+ 
