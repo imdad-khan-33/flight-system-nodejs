@@ -1,0 +1,10 @@
+{
+ 
+  "type": "module",
+  "dependencies": {
+    "@inquirer/input": "^4.2.4",
+    "inquirer": "^12.9.6"
+  }
+}
+
+  
